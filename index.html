@@ -6,7 +6,7 @@ dialog{border:1px solid #d7dfe8;border-radius:20px;padding:22px;width:min(90%,38
 <body><main><header><div class="line"><div><p>打ち上げ</p><h1>集金管理</h1></div><button id="settingsOpen" aria-label="名簿設定">⚙ 設定</button></div><p>名前をタップし、確認画面で「決定」を押すと回収済みになります。</p></header>
 <div class="summary"><div class="stats"><div><small>回収済み</small><strong class="green" id="done">0</strong></div><div><small>未回収</small><strong class="amber" id="left">0</strong></div><div><small>参加者</small><strong id="total">0</strong></div></div><div class="track"><div id="bar" style="width:0%"></div></div><div class="line"><p>回収率</p><strong id="percent">0%</strong></div></div>
 <div class="tools"><input type="search" id="search" placeholder="名前で検索" aria-label="名前で検索" autocomplete="off"><div class="filters" id="filters"><button data-filter="unpaid" aria-pressed="true">未回収</button><button data-filter="all" aria-pressed="false">全員の名簿</button><button data-filter="paid" aria-pressed="false">回収済み</button></div><select id="grade" aria-label="学年"><option value="all">全学年</option><option value="1年">1年生</option><option value="2年">2年生</option><option value="3年">3年生</option><option value="4年">4年生</option></select></div>
-<p id="notice" class="notice" role="status"></p><div id="list"></div><footer><div class="actions"><label class="file">名簿CSVを読み込む<input id="import" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values"></label><button id="export">CSV保存・バックアップ</button></div><p>名簿・回収状況はこのブラウザ内だけに保存されます。別端末とは同期しません。初期名簿は公開リポジトリに含まれます。データ消去に備えてCSV保存してください。</p></footer></main>
+<div class="line" style="margin:5px 0 10px"><button id="pdfExport" type="button" style="width:100%;font-weight:650">全体名簿をPDF出力</button></div><p id="notice" class="notice" role="status"></p><div id="list"></div><footer><div class="actions"><label class="file">名簿CSVを読み込む<input id="import" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values"></label><button id="export">CSV保存・バックアップ</button></div><p>名簿・回収状況はこのブラウザ内だけに保存されます。別端末とは同期しません。初期名簿は公開リポジトリに含まれます。データ消去に備えてCSV保存してください。</p></footer></main>
 <dialog id="settingsDialog" aria-labelledby="settingsTitle"><div class="line"><h2 id="settingsTitle">名簿の設定</h2><button id="settingsClose" type="button">閉じる</button></div><h3>参加者を追加</h3><form id="addForm"><label for="addGrade">学年</label><select id="addGrade"><option value="1年">1年生</option><option value="2年">2年生</option><option value="3年">3年生</option><option value="4年">4年生</option></select><label for="addName">氏名</label><input id="addName" type="text" required maxlength="80" placeholder="名字 名前" autocomplete="off"><button id="addPerson" type="submit">＋ 追加</button></form><p id="settingsMessage" role="status"></p><h3>参加者を削除</h3><p>削除するとその人の回収状況も消えます。</p><input id="manageSearch" type="search" placeholder="削除する人を検索" aria-label="削除する人を検索"><div id="manageList"></div></dialog><dialog id="confirmDialog" aria-labelledby="confirmTitle"><h2 id="confirmTitle">集金の確認</h2><p id="personGrade"></p><div id="personName"></div><p id="confirmText"></p><div class="actions"><button id="cancel" type="button">キャンセル</button><button id="decide" type="button">決定</button></div></dialog><div id="toast" hidden><span id="toastText"></span><button id="undo">元に戻す</button></div>
 <script>
 'use strict';
@@ -17,9 +17,72 @@ function render(){const paid=rows.filter(r=>r.paid).length,total=rows.length,pct
 const q=el('search').value.replace(/[\s　]/g,'').toLowerCase(),grade=el('grade').value,root=el('list');root.replaceChildren();let shown=0;
 for(const g of ['1年','2年','3年','4年']){if(grade!=='all'&&grade!==g)continue;const all=rows.filter(r=>r.grade===g),visible=all.filter(r=>(filter==='all'||r.paid===(filter==='paid'))&&r.name.replace(/[\s　]/g,'').toLowerCase().includes(q));if(!visible.length)continue;shown+=visible.length;const section=document.createElement('section'),h=document.createElement('h2'),stat=document.createElement('span');h.append(g+'生');stat.textContent=all.filter(r=>r.paid).length+' / '+all.length+' 人回収';h.append(stat);section.append(h);const group=document.createElement('div');group.className='group';
 for(const r of visible){const b=document.createElement('button'),name=document.createElement('span'),state=document.createElement('span');b.className='person';b.setAttribute('aria-pressed',String(r.paid));name.textContent=r.name;state.className='state';state.textContent=r.paid?'✓ 回収済み':'未回収';b.append(name,state);b.onclick=()=>{pending=r;el('personGrade').textContent=r.grade+'生';el('personName').textContent=r.name;el('confirmText').textContent=r.paid?'回収済みを取り消し、未回収に戻しますか？':'代金を受け取りましたか？';el('decide').classList.toggle('revert',r.paid);el('confirmDialog').showModal();el('cancel').focus();};group.append(b);}section.append(group);root.append(section);}
-if(!shown){const p=document.createElement('div');p.className='empty';p.textContent=total?(filter==='unpaid'&&paid===total?'🎉 全員の集金が完了しました！':'該当する参加者はいません'):'下の「名簿CSVを読み込む」から始めてください。';root.append(p);}el('export').disabled=!total;}
+if(!shown){const p=document.createElement('div');p.className='empty';p.textContent=total?(filter==='unpaid'&&paid===total?'🎉 全員の集金が完了しました！':'該当する参加者はいません'):'下の「名簿CSVを読み込む」から始めてください。';root.append(p);}el('export').disabled=!total;el('pdfExport').disabled=!total;}
 function normalizeName(x){return x.replace(/[\s　]/g,'').toLowerCase();}function renderSettings(){const q=normalizeName(el('manageSearch').value),root=el('manageList');root.replaceChildren();for(const g of ['1年','2年','3年','4年']){const matches=rows.filter(r=>r.grade===g&&normalizeName(r.name).includes(q));if(!matches.length)continue;const h=document.createElement('h2');h.textContent=g+'生';root.append(h);for(const r of matches){const line=document.createElement('div'),info=document.createElement('div'),name=document.createElement('strong'),state=document.createElement('small'),b=document.createElement('button');line.className='manageRow';name.textContent=r.name;state.textContent=r.paid?'回収済み':'未回収';info.append(name,state);b.type='button';b.className='deletePerson';b.textContent='削除';b.setAttribute('aria-label',r.name+'を削除');b.onclick=()=>{if(!confirm(r.grade+' '+r.name+' を名簿から削除しますか？'+(r.paid?'\n回収済みの記録も削除されます。':'')))return;rows=rows.filter(item=>item!==r);undo=null;el('toast').hidden=true;save();render();renderSettings();el('settingsMessage').textContent=r.name+' を削除しました。';};line.append(info,b);root.append(line);}}if(!root.children.length){const p=document.createElement('p');p.textContent='該当する参加者はいません。';root.append(p);}}el('settingsOpen').onclick=()=>{el('manageSearch').value='';el('settingsMessage').textContent='';renderSettings();el('settingsDialog').showModal();};el('settingsClose').onclick=()=>el('settingsDialog').close();el('manageSearch').oninput=renderSettings;el('addForm').onsubmit=e=>{e.preventDefault();const grade=el('addGrade').value,name=el('addName').value.trim().replace(/[\s　]+/g,' ');if(!name)return;if(rows.some(r=>r.grade===grade&&normalizeName(r.name)===normalizeName(name))){el('settingsMessage').textContent='同じ学年・氏名が登録されています。';return;}const entry={grade,name,paid:false};const indices=rows.map((r,i)=>r.grade===grade?i:-1).filter(i=>i>=0);let pos=indices.length?indices[indices.length-1]+1:rows.findIndex(r=>r.grade>grade);if(pos<0)pos=rows.length;rows.splice(pos,0,entry);undo=null;el('toast').hidden=true;save();render();el('manageSearch').value='';renderSettings();el('settingsMessage').textContent=name+' を追加しました。';el('addName').value='';};el('cancel').onclick=()=>el('confirmDialog').close();el('confirmDialog').addEventListener('close',()=>{pending=null;});el('decide').onclick=()=>{const r=pending;if(!r)return;undo={row:r,paid:r.paid};r.paid=!r.paid;pending=null;el('confirmDialog').close();if(filter==='unpaid'&&r.paid)el('search').value='';save();render();el('toastText').textContent=r.name+'：'+(r.paid?'回収済み':'未回収');el('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{el('toast').hidden=true;undo=null;},5000);};el('undo').onclick=()=>{if(undo){undo.row.paid=undo.paid;save();render();undo=null;}el('toast').hidden=true;};el('search').oninput=render;el('grade').onchange=render;el('filters').onclick=e=>{const b=e.target.closest('button[data-filter]');if(!b)return;filter=b.dataset.filter;for(const item of el('filters').querySelectorAll('button'))item.setAttribute('aria-pressed',String(item===b));render();};
 function parseCSV(s){s=s.replace(/^\uFEFF/,'');const sep=s.split(/\r?\n/)[0].includes('\t')?'\t':',';let data=[],row=[],field='',quoted=false;for(let i=0;i<s.length;i++){const c=s[i];if(c==='"'){if(quoted&&s[i+1]==='"'){field+='"';i++;}else quoted=!quoted;}else if(!quoted&&c===sep){row.push(field);field='';}else if(!quoted&&(c==='\n'||c==='\r')){if(c==='\r'&&s[i+1]==='\n')i++;row.push(field);if(row.some(x=>x.trim()))data.push(row);row=[];field='';}else field+=c;}if(quoted)throw Error('CSVの引用符が閉じられていません。');row.push(field);if(row.some(x=>x.trim()))data.push(row);return data;}
 el('import').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const data=parseCSV(await f.text());if(!data.length)throw Error('空のファイルです。');const head=data.shift().map(x=>x.trim());const gi=head.indexOf('学年'),ni=head.indexOf('氏名'),si=head.indexOf('状態');if(gi<0||ni<0)throw Error('CSVの見出し「学年」「氏名」が必要です。');const next=[],seen=new Set();for(const [i,r] of data.entries()){const grade=(r[gi]||'').trim().replace(/生$/,'').replace(/^([1-4])$/,'$1年'),name=(r[ni]||'').trim();if(!/^[1-4]年$/.test(grade)||!name)throw Error((i+2)+'行目の学年または氏名が不正です。');const k=grade+'|'+name;if(seen.has(k))throw Error('同じ学年・氏名が重複しています。');seen.add(k);const st=si<0?'未回収':(r[si]||'未回収').trim();if(!['未回収','回収済み'].includes(st))throw Error((i+2)+'行目の状態が不正です。');next.push({grade,name,paid:st==='回収済み'});}if(!next.length)throw Error('参加者がいません。');if(rows.length&&!confirm('現在の名簿と回収状況を読み込んだCSVで置き換えます。よろしいですか？'))return;rows=next;undo=null;el('toast').hidden=true;el('search').value='';el('grade').value='all';filter='unpaid';for(const b of el('filters').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.filter==='unpaid'));save();render();}catch(err){alert('読み込み失敗：'+err.message);}finally{e.target.value='';}};
-el('export').onclick=()=>{const quote=s=>'"'+String(s).replace(/"/g,'""')+'"';const csv='\uFEFF'+[['学年','氏名','状態'],...rows.map(r=>[r.grade,r.name,r.paid?'回収済み':'未回収'])].map(r=>r.map(quote).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='集金状況_'+new Date().toISOString().slice(0,10)+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};render();
+el('export').onclick=()=>{const quote=s=>'"'+String(s).replace(/"/g,'""')+'"';const csv='\uFEFF'+[['学年','氏名','状態'],...rows.map(r=>[r.grade,r.name,r.paid?'回収済み':'未回収'])].map(r=>r.map(quote).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='集金状況_'+new Date().toISOString().slice(0,10)+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+function rosterPdfBytes(pages){
+  const parts=[],offsets=[0];let length=0;
+  function put(s){const bytes=typeof s==='string'?Uint8Array.from(s,c=>c.charCodeAt(0)):s;parts.push(bytes);length+=bytes.length;}
+  function obj(id,body){offsets[id]=length;put(id+' 0 obj\n');if(Array.isArray(body)){for(const p of body)put(p);}else put(body);put('\nendobj\n');}
+  put('%PDF-1.4\n');
+  obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2,'<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.map((_,i)=>(3+i*3)+' 0 R').join(' ')+'] >>');
+  pages.forEach((p,i)=>{
+    const n=3+i*3, commands='q\n595.28 0 0 841.89 0 0 cm\n/Im0 Do\nQ\n';
+    obj(n,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 '+(n+1)+' 0 R >> >> /Contents '+(n+2)+' 0 R >>');
+    obj(n+1,['<< /Type /XObject /Subtype /Image /Width '+p.width+' /Height '+p.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+p.jpeg.length+' >>\nstream\n',p.jpeg,'\nendstream']);
+    obj(n+2,'<< /Length '+commands.length+' >>\nstream\n'+commands+'endstream');
+  });
+  const xref=length;put('xref\n0 '+offsets.length+'\n0000000000 65535 f \n');
+  for(let i=1;i<offsets.length;i++)put(String(offsets[i]).padStart(10,'0')+' 00000 n \n');
+  put('trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+  const out=new Uint8Array(length);let at=0;for(const p of parts){out.set(p,at);at+=p.length;}return out;
+}
+function exportRosterPdf(){
+  if(!rows.length)return;
+  try{
+    const grades=['1年','2年','3年','4年'];
+    const roster=grades.flatMap(g=>rows.filter(r=>r.grade===g).map(r=>({grade:g,name:r.name})));
+    const limit=44,count=Math.max(1,Math.ceil(roster.length/limit)),pages=[];
+    const W=595.28,H=841.89,scale=2.5,left=45,right=W-45,divider=left+100,top=102,headerH=19,rowH=15.2;
+    const family='"Hiragino Sans","Yu Gothic","Meiryo","Noto Sans CJK JP",sans-serif';
+    for(let page=0;page<count;page++){
+      const canvas=document.createElement('canvas');canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale);
+      const ctx=canvas.getContext('2d');if(!ctx)throw Error('PDF描画を開始できませんでした。');ctx.scale(canvas.width/W,canvas.height/H);
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.textBaseline='middle';
+      function text(value,x,y,size=11,color='#172334',weight=400,align='left'){ctx.font=weight+' '+size+'px '+family;ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(value,x,y);}
+      function line(x1,y1,x2,y2,color='#d6dfe8',width=.6){ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=width;ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();}
+      text('打ち上げ参加者名簿',left,44,22,'#182334',700);
+      text('全 '+roster.length+' 名',right,44,14,'#182334',700,'right');
+      text(grades.map(g=>g+'生 '+roster.filter(r=>r.grade===g).length+'名').join('　／　'),left,75,11,'#46556a');
+      ctx.fillStyle='#263c56';ctx.fillRect(left,top,right-left,headerH);
+      text('学年',left+50,top+headerH/2,10.5,'#fff',700,'center');
+      text('氏名',divider+14,top+headerH/2,10.5,'#fff',700);
+      const items=roster.slice(page*limit,(page+1)*limit);
+      items.forEach((r,i)=>{
+        const y=top+headerH+i*rowH,idx=grades.indexOf(r.grade);
+        ctx.fillStyle=idx%2===0?'#f3f7fa':'#fff';ctx.fillRect(left,y,right-left,rowH);
+        if(i===0||items[i-1].grade!==r.grade)line(left,y,right,y,'#9aaebf',.9);
+        line(left,y+rowH,right,y+rowH);
+        text(r.grade+'生',left+50,y+rowH/2,10,'#46556a',500,'center');
+        let size=10.5;ctx.font='500 '+size+'px '+family;
+        while(ctx.measureText(r.name).width>right-divider-26&&size>6){size-=.5;ctx.font='500 '+size+'px '+family;}
+        ctx.save();ctx.beginPath();ctx.rect(divider+12,y,right-divider-24,rowH);ctx.clip();
+        text(r.name,divider+14,y+rowH/2,size,'#172334',500);ctx.restore();
+      });
+      const bottom=top+headerH+items.length*rowH;
+      line(left,top+headerH,left,bottom);line(divider,top+headerH,divider,bottom);line(right,top+headerH,right,bottom);
+      text((page+1)+' / '+count,right,812,10,'#64748b',400,'right');
+      const encoded=canvas.toDataURL('image/jpeg',.96).split(',')[1];
+      if(!encoded)throw Error('PDF画像を生成できませんでした。');
+      pages.push({width:canvas.width,height:canvas.height,jpeg:Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))});
+    }
+    const bytes=rosterPdfBytes(pages),blob=new Blob([bytes],{type:'application/pdf'});
+    const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='打ち上げ参加者名簿.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }catch(e){alert('PDFの作成に失敗しました：'+e.message);}
+}
+el('pdfExport').onclick=exportRosterPdf;
+render();
 </script></body></html>
