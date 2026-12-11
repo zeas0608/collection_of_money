@@ -1,0 +1,10 @@
+{
+  "name": "collection-money-sync",
+  "main": "sync/worker.mjs",
+  "compatibility_date": "2026-12-11",
+  "d1_databases": [
+    {
+      "binding": "DB"
+    }
+  ]
+}
